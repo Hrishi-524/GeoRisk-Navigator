@@ -1,0 +1,1013 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Road Safety Risk Predictor</title>
+    <meta name="description" content="AI-powered road safety risk prediction with real-time heatmap visualization">
+
+    <!-- Leaflet CSS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet"
+        href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap">
+
+    <style>
+        :root {
+            --bg-dark: #0a0a1a;
+            --bg-card: rgba(20, 20, 45, 0.85);
+            --bg-glass: rgba(255, 255, 255, 0.06);
+            --border-glass: rgba(255, 255, 255, 0.12);
+            --text-primary: #f0f0f5;
+            --text-secondary: #9a9ab8;
+            --text-muted: #6a6a85;
+            --accent-blue: #5b7fff;
+            --accent-cyan: #22d3ee;
+            --risk-low: #22c55e;
+            --risk-medium: #f59e0b;
+            --risk-high: #ef4444;
+            --shadow-glow: 0 0 30px rgba(91, 127, 255, 0.15);
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            background: var(--bg-dark);
+            color: var(--text-primary);
+            overflow: hidden;
+            height: 100vh;
+            width: 100vw;
+        }
+
+        /* ─── Map ─── */
+        #map {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+        }
+
+        .leaflet-control-attribution {
+            background: rgba(10, 10, 26, 0.7) !important;
+            color: var(--text-muted) !important;
+            font-size: 10px !important;
+        }
+
+        .leaflet-control-attribution a {
+            color: var(--accent-blue) !important;
+        }
+
+        .leaflet-control-zoom a {
+            background: var(--bg-card) !important;
+            color: var(--text-primary) !important;
+            border-color: var(--border-glass) !important;
+            backdrop-filter: blur(20px);
+        }
+
+        .leaflet-control-zoom a:hover {
+            background: rgba(40, 40, 80, 0.9) !important;
+        }
+
+        /* ─── Top Bar ─── */
+        .top-bar {
+            position: fixed;
+            top: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 1000;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 12px 24px;
+            background: var(--bg-card);
+            backdrop-filter: blur(24px);
+            border: 1px solid var(--border-glass);
+            border-radius: 16px;
+            box-shadow: var(--shadow-glow);
+            animation: slideDown 0.6s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+
+        .top-bar .logo {
+            width: 28px;
+            height: 28px;
+            background: linear-gradient(135deg, var(--accent-blue), var(--accent-cyan));
+            border-radius: 8px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 14px;
+        }
+
+        .top-bar h1 {
+            font-size: 15px;
+            font-weight: 700;
+            letter-spacing: -0.3px;
+            background: linear-gradient(135deg, var(--text-primary), var(--accent-cyan));
+            -webkit-background-clip: text;
+            background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .top-bar .status-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: var(--risk-low);
+            animation: pulse 2s infinite;
+        }
+
+        /* ─── Risk Card ─── */
+        .risk-card {
+            position: fixed;
+            bottom: 28px;
+            left: 28px;
+            z-index: 1000;
+            width: 340px;
+            background: var(--bg-card);
+            backdrop-filter: blur(24px);
+            border: 1px solid var(--border-glass);
+            border-radius: 20px;
+            box-shadow: var(--shadow-glow), 0 8px 32px rgba(0, 0, 0, 0.4);
+            animation: slideUp 0.8s cubic-bezier(0.16, 1, 0.3, 1);
+            overflow: hidden;
+        }
+
+        .risk-card-header {
+            padding: 20px 24px 0;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .risk-card-header .label {
+            font-size: 11px;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 1.2px;
+            color: var(--text-muted);
+        }
+
+        .risk-card-header .refresh-btn {
+            background: var(--bg-glass);
+            border: 1px solid var(--border-glass);
+            color: var(--text-secondary);
+            padding: 6px 12px;
+            border-radius: 8px;
+            font-size: 11px;
+            cursor: pointer;
+            transition: all 0.2s;
+            font-family: inherit;
+        }
+
+        .risk-card-header .refresh-btn.active {
+            background: rgba(34, 211, 238, 0.2);
+            color: var(--accent-cyan);
+            border-color: var(--accent-cyan);
+        }
+
+        .risk-card-header .refresh-btn:hover {
+            background: rgba(255, 255, 255, 0.1);
+            color: var(--text-primary);
+        }
+
+        .risk-score-section {
+            padding: 16px 24px;
+            display: flex;
+            align-items: flex-end;
+            gap: 14px;
+        }
+
+        .risk-score-value {
+            font-size: 52px;
+            font-weight: 800;
+            line-height: 1;
+            letter-spacing: -2px;
+        }
+
+        .risk-score-meta {
+            padding-bottom: 6px;
+        }
+
+        .risk-level-badge {
+            display: inline-block;
+            padding: 3px 10px;
+            border-radius: 6px;
+            font-size: 11px;
+            font-weight: 700;
+            letter-spacing: 0.5px;
+            text-transform: uppercase;
+        }
+
+        .risk-level-badge.low {
+            background: rgba(34, 197, 94, 0.15);
+            color: var(--risk-low);
+        }
+
+        .risk-level-badge.medium {
+            background: rgba(245, 158, 11, 0.15);
+            color: var(--risk-medium);
+        }
+
+        .risk-level-badge.high {
+            background: rgba(239, 68, 68, 0.15);
+            color: var(--risk-high);
+        }
+
+        .risk-factor {
+            margin-top: 6px;
+            font-size: 12px;
+            color: var(--text-secondary);
+            font-weight: 400;
+        }
+
+        .risk-divider {
+            height: 1px;
+            background: var(--border-glass);
+            margin: 0 24px;
+        }
+
+        /* ─── Conditions Grid ─── */
+        .conditions-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 1px;
+            padding: 16px 24px 20px;
+            background: transparent;
+        }
+
+        .condition-item {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+            padding: 8px 0;
+        }
+
+        .condition-item .icon {
+            font-size: 16px;
+        }
+
+        .condition-item .value {
+            font-size: 14px;
+            font-weight: 600;
+            color: var(--text-primary);
+        }
+
+        .condition-item .label {
+            font-size: 10px;
+            font-weight: 500;
+            color: var(--text-muted);
+            text-transform: uppercase;
+            letter-spacing: 0.8px;
+        }
+
+        /* ─── Legend ─── */
+        .legend {
+            position: fixed;
+            bottom: 28px;
+            right: 28px;
+            z-index: 1000;
+            padding: 16px 20px;
+            background: var(--bg-card);
+            backdrop-filter: blur(24px);
+            border: 1px solid var(--border-glass);
+            border-radius: 14px;
+            box-shadow: var(--shadow-glow);
+            animation: slideUp 0.9s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+
+        .legend h3 {
+            font-size: 10px;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            color: var(--text-muted);
+            margin-bottom: 10px;
+        }
+
+        .legend-bar {
+            width: 160px;
+            height: 12px;
+            border-radius: 6px;
+            background: linear-gradient(90deg, var(--risk-low), var(--risk-medium), var(--risk-high));
+            margin-bottom: 6px;
+        }
+
+        .legend-labels {
+            display: flex;
+            justify-content: space-between;
+            font-size: 10px;
+            color: var(--text-secondary);
+            font-weight: 500;
+        }
+
+        /* ─── Loading ─── */
+        .loading-overlay {
+            position: fixed;
+            inset: 0;
+            z-index: 2000;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            background: var(--bg-dark);
+            transition: opacity 0.5s, visibility 0.5s;
+        }
+
+        .loading-overlay.hidden {
+            opacity: 0;
+            visibility: hidden;
+        }
+
+        .loading-spinner {
+            width: 48px;
+            height: 48px;
+            border-radius: 50%;
+            border: 3px solid var(--border-glass);
+            border-top-color: var(--accent-blue);
+            animation: spin 0.8s linear infinite;
+        }
+
+        .loading-text {
+            margin-top: 16px;
+            font-size: 13px;
+            color: var(--text-secondary);
+            font-weight: 500;
+        }
+
+        /* ─── Animations ─── */
+        @keyframes slideDown {
+            from {
+                opacity: 0;
+                transform: translateX(-50%) translateY(-20px);
+            }
+
+            to {
+                opacity: 1;
+                transform: translateX(-50%) translateY(0);
+            }
+        }
+
+        @keyframes slideUp {
+            from {
+                opacity: 0;
+                transform: translateY(20px);
+            }
+
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        @keyframes pulse {
+
+            0%,
+            100% {
+                opacity: 1;
+            }
+
+            50% {
+                opacity: 0.4;
+            }
+        }
+
+        @keyframes spin {
+            to {
+                transform: rotate(360deg);
+            }
+        }
+
+        /* ─── Responsive ─── */
+        @media (max-width: 480px) {
+            .risk-card {
+                width: calc(100% - 24px);
+                left: 12px;
+                bottom: 12px;
+            }
+
+            .legend {
+                right: 12px;
+                bottom: 12px;
+            }
+
+            .top-bar {
+                width: calc(100% - 24px);
+            }
+        }
+
+        /* Tooltip for grid cells */
+        .risk-tooltip {
+            background: rgba(15, 15, 30, 0.92) !important;
+            color: #e0e0e0 !important;
+            border: 1px solid rgba(255, 255, 255, 0.15) !important;
+            border-radius: 8px !important;
+            font-size: 12px !important;
+            padding: 6px 10px !important;
+            box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4) !important;
+        }
+
+        .risk-tooltip::before {
+            border-top-color: rgba(15, 15, 30, 0.92) !important;
+        }
+
+        /* High-risk alert banner */
+        .alert-banner {
+            position: fixed;
+            top: -80px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 20000;
+            background: linear-gradient(135deg, rgba(220, 38, 38, 0.95), rgba(185, 28, 28, 0.95));
+            color: #fff;
+            padding: 14px 28px;
+            border-radius: 0 0 16px 16px;
+            font-size: 14px;
+            font-weight: 600;
+            letter-spacing: 0.5px;
+            box-shadow: 0 8px 32px rgba(220, 38, 38, 0.4);
+            backdrop-filter: blur(12px);
+            transition: top 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            max-width: 90vw;
+            text-align: center;
+        }
+
+        .alert-banner.visible {
+            top: 0;
+        }
+
+        .alert-banner .alert-icon {
+            font-size: 20px;
+            animation: alertPulse 1.5s ease-in-out infinite;
+        }
+
+        @keyframes alertPulse {
+
+            0%,
+            100% {
+                opacity: 1;
+                transform: scale(1);
+            }
+
+            50% {
+                opacity: 0.7;
+                transform: scale(1.2);
+            }
+        }
+
+        .alert-banner .close-alert {
+            background: none;
+            border: none;
+            color: rgba(255, 255, 255, 0.8);
+            font-size: 18px;
+            cursor: pointer;
+            padding: 0 4px;
+            margin-left: 8px;
+        }
+
+        .alert-banner .close-alert:hover {
+            color: #fff;
+        }
+    </style>
+</head>
+
+<body>
+
+    <!-- High-Risk Alert Banner -->
+    <div class="alert-banner" id="alertBanner">
+        <span class="alert-icon">⚠️</span>
+        <span id="alertText">High-risk zone detected. Emergency facilities highlighted.</span>
+        <button class="close-alert" onclick="dismissAlert()">✕</button>
+    </div>
+
+    <!-- Loading Overlay -->
+    <div class="loading-overlay" id="loading">
+        <div class="loading-spinner"></div>
+        <div class="loading-text" id="loading-text">Acquiring location...</div>
+    </div>
+
+    <!-- Top Bar -->
+    <div class="top-bar">
+        <div class="logo">🛣️</div>
+        <h1>Road Safety Risk Predictor</h1>
+        <div class="status-dot" id="statusDot"></div>
+        <div id="trafficStatus" style="font-size: 11px; font-weight: 500; color: var(--text-muted); margin-left: 12px;">
+            Traffic: ...</div>
+    </div>
+
+    <!-- Map -->
+    <div id="map"></div>
+
+    <!-- Risk Card -->
+    <div class="risk-card" id="riskCard" style="display:none;">
+        <div class="risk-card-header">
+            <span class="label">Your Location Risk</span>
+            <button class="refresh-btn" onclick="refreshRisk()">↻ Refresh</button>
+        </div>
+
+        <div class="risk-score-section">
+            <div class="risk-score-value" id="riskScore" style="color: var(--risk-low);">—</div>
+            <div class="risk-score-meta">
+                <span class="risk-level-badge low" id="riskBadge">—</span>
+                <div class="risk-factor" id="riskFactor">Calculating...</div>
+            </div>
+        </div>
+
+        <div class="risk-divider"></div>
+
+        <div class="conditions-grid">
+            <div class="condition-item">
+                <span class="icon">🌤️</span>
+                <span class="value" id="condWeather">—</span>
+                <span class="label">Weather</span>
+            </div>
+            <div class="condition-item">
+                <span class="icon">🌡️</span>
+                <span class="value" id="condTemp">—</span>
+                <span class="label">Temperature</span>
+            </div>
+            <div class="condition-item">
+                <span class="icon">👁️</span>
+                <span class="value" id="condVisibility">—</span>
+                <span class="label">Visibility</span>
+            </div>
+            <div class="condition-item">
+                <span class="icon">🚥</span>
+                <span class="value" id="condTraffic">—</span>
+                <span class="label">Traffic</span>
+            </div>
+            <div class="condition-item">
+                <span class="icon">🕐</span>
+                <span class="value" id="condTime">—</span>
+                <span class="label" id="condRushLabel">Time</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Legend -->
+    <div class="legend" id="legend" style="display:none;">
+        <h3>Risk Level</h3>
+        <div class="legend-bar"></div>
+        <div class="legend-labels">
+            <span>Low</span>
+            <span>Medium</span>
+            <span>High</span>
+        </div>
+    </div>
+    <div class="legend" style="bottom: 110px; right: 28px; z-index: 1000;">
+        <h3>Click map to check risk</h3>
+    </div>
+
+    <!-- Scripts -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <!-- Google Maps API for Places Nearby Search -->
+    <script src="https://maps.googleapis.com/maps/api/js?key=AIzaSyCTyIEe92rov6t2p1pnEJ_9r88ituctpu0&libraries=places"
+        async defer></script>
+
+    <script>
+        // ─── Config ───
+        const API_BASE = window.location.origin;
+        const REFRESH_INTERVAL = 5 * 60 * 1000;
+        const DEFAULT_CENTER = [19.076, 72.877]; // Mumbai
+        const DEFAULT_ZOOM = 13;
+        const GRID_SIZE = 0.005; // degrees per cell (matches static_grid.py)
+        const MUMBAI_BOUNDS = [
+            [18.89, 72.77],
+            [19.27, 72.98]
+        ];
+
+        // ─── State ───
+        let map, gridLayerGroup, userMarker, clickMarker;
+        let userLat = null, userLng = null;
+        let trafficLayer = null;
+        let dangerCircle = null;
+        let hospitalMarker = null;
+
+        // ─── Color Interpolation ───
+        // Adjusted thresholds: scores are typically 0.25-0.55
+        // We remap this range to fill the full color spectrum
+        function riskColor(score) {
+            // Direct mapping: 0.0 = green, 0.5 = yellow, 1.0 = red
+            let t = Math.max(0, Math.min(1, score));
+
+            if (t < 0.33) {
+                const p = t / 0.33;
+                return lerpColor([34, 197, 94], [234, 179, 8], p);
+            } else if (t < 0.66) {
+                const p = (t - 0.33) / 0.33;
+                return lerpColor([234, 179, 8], [249, 115, 22], p);
+            } else {
+                const p = (t - 0.66) / 0.34;
+                return lerpColor([249, 115, 22], [239, 68, 68], p);
+            }
+        }
+
+        function lerpColor(a, b, t) {
+            const r = Math.round(a[0] + (b[0] - a[0]) * t);
+            const g = Math.round(a[1] + (b[1] - a[1]) * t);
+            const bl = Math.round(a[2] + (b[2] - a[2]) * t);
+            return `rgb(${r},${g},${bl})`;
+        }
+
+        // ─── Init Map ───
+        function initMap() {
+            map = L.map('map', {
+                center: DEFAULT_CENTER,
+                zoom: DEFAULT_ZOOM,
+                minZoom: 11,
+                maxBounds: MUMBAI_BOUNDS,
+                maxBoundsViscosity: 1.0,
+                zoomControl: true,
+                attributionControl: true,
+            });
+
+            // Dark tile layer (base)
+            L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+                attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OSM</a> &copy; <a href="https://carto.com/">CARTO</a>',
+                subdomains: 'abcd',
+                maxZoom: 19,
+            }).addTo(map);
+
+            // ─── Google Traffic Tiles (direct, no plugin needed) ───
+            const statusEl = document.getElementById('trafficStatus');
+            try {
+                trafficLayer = L.tileLayer('https://{s}.google.com/vt/lyrs=m@221097413,traffic&x={x}&y={y}&z={z}', {
+                    maxZoom: 20,
+                    subdomains: ['mt0', 'mt1', 'mt2', 'mt3'],
+                    opacity: 0.4,
+                });
+                trafficLayer.addTo(map);
+
+                // Toggle control
+                L.control.layers(null, {
+                    "🚦 Live Traffic": trafficLayer
+                }, { position: 'topright', collapsed: false }).addTo(map);
+
+                statusEl.textContent = 'Traffic: Active';
+                statusEl.style.color = 'var(--risk-low)';
+                console.log('✅ Google Traffic tiles loaded');
+            } catch (err) {
+                console.error('Traffic tile error:', err);
+                statusEl.textContent = 'Traffic: Error';
+                statusEl.style.color = 'var(--risk-high)';
+            }
+
+            // Grid cell layer group
+            gridLayerGroup = L.layerGroup().addTo(map);
+
+            // Click handler
+            map.on('click', function (e) {
+                fetchRiskForLocation(e.latlng.lat, e.latlng.lng);
+            });
+        }
+
+        // ─── Get Location ───
+        function getLocation() {
+            if (!navigator.geolocation) {
+                setLoadingText('Geolocation not supported, using default');
+                setTimeout(() => {
+                    userLat = DEFAULT_CENTER[0];
+                    userLng = DEFAULT_CENTER[1];
+                    onLocationReady();
+                }, 1000);
+                return;
+            }
+
+            navigator.geolocation.getCurrentPosition(
+                (pos) => {
+                    userLat = pos.coords.latitude;
+                    userLng = pos.coords.longitude;
+                    onLocationReady();
+                },
+                (err) => {
+                    console.warn('Location error:', err.message);
+                    setLoadingText('Location denied — using Mumbai center');
+                    setTimeout(() => {
+                        userLat = DEFAULT_CENTER[0];
+                        userLng = DEFAULT_CENTER[1];
+                        onLocationReady();
+                    }, 1000);
+                },
+                { enableHighAccuracy: true, timeout: 10000 }
+            );
+        }
+
+        function onLocationReady() {
+            setLoadingText('Fetching risk data...');
+            map.setView([userLat, userLng], DEFAULT_ZOOM);
+
+            // User marker
+            if (userMarker) map.removeLayer(userMarker);
+            userMarker = L.circleMarker([userLat, userLng], {
+                radius: 10,
+                fillColor: '#5b7fff',
+                color: '#fff',
+                weight: 2,
+                opacity: 1,
+                fillOpacity: 0.9,
+            }).addTo(map).bindPopup('📍 You are here');
+
+            // Pulsing ring
+            L.circleMarker([userLat, userLng], {
+                radius: 20,
+                fillColor: '#5b7fff',
+                color: '#5b7fff',
+                weight: 1,
+                opacity: 0.3,
+                fillOpacity: 0.1,
+            }).addTo(map);
+
+            fetchRiskForLocation(userLat, userLng, true);
+        }
+
+        // ─── Fetch Risk Data ───
+        async function fetchRiskForLocation(lat, lng, isUser = false) {
+            setLoadingText('Analyzing traffic & risk...');
+            document.getElementById('loading').classList.remove('hidden');
+
+            try {
+                if (!isUser) {
+                    if (clickMarker) map.removeLayer(clickMarker);
+                    clickMarker = L.marker([lat, lng]).addTo(map).bindPopup("Checking...").openPopup();
+                }
+
+                const url = `${API_BASE}/api/risk?lat=${lat}&lng=${lng}&include_traffic=true`;
+                const res = await fetch(url);
+
+                if (!res.ok) {
+                    const err = await res.json();
+                    throw new Error(err.error || 'API error');
+                }
+
+                const data = await res.json();
+                renderRisk(data, isUser ? "Your Location Risk" : "Selected Location Risk");
+
+                // ── High-risk zone handling ──
+                if (data.user_risk.level === 'HIGH') {
+                    handleHighRisk(lat, lng);
+                } else {
+                    clearHighRiskOverlays();
+                }
+
+                if (clickMarker && !isUser) {
+                    clickMarker.setPopupContent(
+                        `Risk: ${Math.round(data.user_risk.score * 100)} (${data.user_risk.level})`
+                    );
+                }
+
+                hideLoading();
+            } catch (e) {
+                console.error('Fetch error:', e);
+                setLoadingText(`Error: ${e.message}`);
+                setTimeout(() => { hideLoading(); }, 2000);
+            }
+        }
+
+        function fetchRisk() {
+            if (userLat && userLng) fetchRiskForLocation(userLat, userLng, true);
+        }
+
+        // ─── Render Risk Data ───
+        function renderRisk(data, title) {
+            document.querySelector('.risk-card-header .label').textContent = title;
+
+            const risk = data.user_risk;
+            const scoreVal = Math.round(risk.score * 100);
+            const scoreEl = document.getElementById('riskScore');
+            scoreEl.textContent = scoreVal;
+
+            const colors = { LOW: 'var(--risk-low)', MEDIUM: 'var(--risk-medium)', HIGH: 'var(--risk-high)' };
+            scoreEl.style.color = colors[risk.level] || colors.LOW;
+
+            const badge = document.getElementById('riskBadge');
+            badge.textContent = risk.level;
+            badge.className = 'risk-level-badge ' + risk.level.toLowerCase();
+
+            document.getElementById('riskFactor').textContent = risk.primary_factor;
+
+            const dotColors = { LOW: '#22c55e', MEDIUM: '#f59e0b', HIGH: '#ef4444' };
+            document.getElementById('statusDot').style.background = dotColors[risk.level] || '#22c55e';
+
+            const cond = data.conditions;
+            document.getElementById('condWeather').textContent = cond.weather;
+            document.getElementById('condTemp').textContent = `${cond.temperature_c}°C`;
+            document.getElementById('condVisibility').textContent = `${cond.visibility_km} km`;
+            document.getElementById('condTime').textContent = cond.time;
+
+            const trafficEl = document.getElementById('condTraffic');
+            if (cond.traffic_factor && cond.traffic_factor !== 1.0) {
+                trafficEl.textContent = `${cond.traffic_factor}x`;
+                trafficEl.style.color = cond.traffic_factor > 1.2 ? 'var(--risk-high)' : (cond.traffic_factor < 0.9 ? 'var(--risk-low)' : 'var(--text-primary)');
+            } else {
+                trafficEl.textContent = '1.0x';
+            }
+            document.getElementById('condRushLabel').textContent = cond.is_rush_hour ? 'Rush Hour' : 'Time';
+
+            // Render colored grid cells
+            renderGridCells(data.grid);
+
+            document.getElementById('riskCard').style.display = '';
+            document.getElementById('legend').style.display = '';
+        }
+
+        // ─── Grid Cell Renderer ───
+        function renderGridCells(geojson) {
+            gridLayerGroup.clearLayers();
+
+            const half = GRID_SIZE / 2;
+
+            geojson.features.forEach(f => {
+                const [lng, lat] = f.geometry.coordinates;
+                const score = f.properties.risk_score;
+                const color = riskColor(score);
+
+                const bounds = [
+                    [lat - half, lng - half],
+                    [lat + half, lng + half]
+                ];
+
+                const rect = L.rectangle(bounds, {
+                    color: color,
+                    fillColor: color,
+                    fillOpacity: 0.45,
+                    weight: 0.5,
+                    opacity: 0.3,
+                });
+
+                // Tooltip on hover
+                rect.bindTooltip(
+                    `Risk: ${Math.round(score * 100)}/100<br>` +
+                    `Level: ${f.properties.risk_level}<br>` +
+                    `Speed: ${f.properties.speed_limit} km/h`,
+                    { sticky: true, className: 'risk-tooltip' }
+                );
+
+                gridLayerGroup.addLayer(rect);
+            });
+        }
+
+        // ─── High-Risk Zone Features ───
+        function handleHighRisk(lat, lng) {
+            // Clear previous overlays
+            clearHighRiskOverlays();
+
+            // 1. Add red pulsing circle overlay
+            dangerCircle = L.circle([lat, lng], {
+                radius: 500,
+                color: '#ef4444',
+                fillColor: '#ef4444',
+                fillOpacity: 0.15,
+                weight: 2,
+                opacity: 0.6,
+                dashArray: '8, 6',
+                className: 'danger-pulse'
+            }).addTo(map);
+
+            // 2. Show alert banner
+            const banner = document.getElementById('alertBanner');
+            banner.classList.add('visible');
+
+            // Auto-hide after 10 seconds
+            setTimeout(() => {
+                banner.classList.remove('visible');
+            }, 10000);
+
+            // 3. Find nearest hospital via Google Places API
+            findNearestHospital(lat, lng);
+        }
+
+        function clearHighRiskOverlays() {
+            if (dangerCircle) {
+                map.removeLayer(dangerCircle);
+                dangerCircle = null;
+            }
+            if (hospitalMarker) {
+                map.removeLayer(hospitalMarker);
+                hospitalMarker = null;
+            }
+            document.getElementById('alertBanner').classList.remove('visible');
+        }
+
+        function dismissAlert() {
+            document.getElementById('alertBanner').classList.remove('visible');
+        }
+
+        function findNearestHospital(lat, lng) {
+            // Wait for Google Maps API to load
+            if (!window.google || !window.google.maps || !window.google.maps.places) {
+                console.warn('Google Places API not loaded yet');
+                return;
+            }
+
+            // Create a temporary hidden div for PlacesService
+            const tempDiv = document.createElement('div');
+            const service = new google.maps.places.PlacesService(tempDiv);
+
+            const request = {
+                location: new google.maps.LatLng(lat, lng),
+                radius: 5000,  // 5km radius
+                type: 'hospital',
+                keyword: 'hospital emergency',
+            };
+
+            service.nearbySearch(request, (results, status) => {
+                if (status !== google.maps.places.PlacesServiceStatus.OK || !results.length) {
+                    console.warn('No hospitals found nearby:', status);
+                    return;
+                }
+
+                // Find closest by Haversine distance
+                let closest = null;
+                let minDist = Infinity;
+
+                results.forEach(place => {
+                    const pLat = place.geometry.location.lat();
+                    const pLng = place.geometry.location.lng();
+                    const d = haversine(lat, lng, pLat, pLng);
+                    if (d < minDist) {
+                        minDist = d;
+                        closest = place;
+                    }
+                });
+
+                if (!closest) return;
+
+                const hLat = closest.geometry.location.lat();
+                const hLng = closest.geometry.location.lng();
+                const distKm = haversine(lat, lng, hLat, hLng).toFixed(1);
+
+                // Hospital marker with custom icon
+                const hospitalIcon = L.divIcon({
+                    html: '<div style="font-size:28px;filter:drop-shadow(0 2px 4px rgba(0,0,0,0.5));">🏥</div>',
+                    className: '',
+                    iconSize: [32, 32],
+                    iconAnchor: [16, 16],
+                });
+
+                hospitalMarker = L.marker([hLat, hLng], { icon: hospitalIcon })
+                    .addTo(map)
+                    .bindPopup(
+                        `<div style="font-weight:600;color:#dc2626;font-size:13px;margin-bottom:4px;">` +
+                        `🚨 Nearest Emergency Facility</div>` +
+                        `<div style="font-size:12px;"><b>${closest.name}</b></div>` +
+                        `<div style="font-size:11px;color:#666;margin-top:2px;">` +
+                        `${closest.vicinity || ''}</div>` +
+                        `<div style="font-size:11px;margin-top:4px;">📍 ${distKm} km away</div>`,
+                        { maxWidth: 250 }
+                    )
+                    .openPopup();
+
+                console.log(`🏥 Nearest hospital: ${closest.name} (${distKm} km)`);
+            });
+        }
+
+        // Haversine distance in km
+        function haversine(lat1, lon1, lat2, lon2) {
+            const R = 6371;
+            const dLat = (lat2 - lat1) * Math.PI / 180;
+            const dLon = (lon2 - lon1) * Math.PI / 180;
+            const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+                Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+                Math.sin(dLon / 2) * Math.sin(dLon / 2);
+            return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+        }
+
+        // ─── Helpers ───
+        function refreshRisk() {
+            document.getElementById('riskScore').textContent = '...';
+            document.getElementById('riskFactor').textContent = 'Refreshing...';
+            fetchRisk();
+        }
+
+        function setLoadingText(text) {
+            document.getElementById('loading-text').textContent = text;
+        }
+
+        function hideLoading() {
+            document.getElementById('loading').classList.add('hidden');
+        }
+
+        // ─── Boot ───
+        initMap();
+        getLocation();
+
+        setInterval(() => {
+            if (userLat && userLng) fetchRisk();
+        }, REFRESH_INTERVAL);
+    </script>
+</body>
+
+</html>
